@@ -42,6 +42,12 @@ Open the Vite URL on your computer. For Android testing, use the HTTPS tunnel al
 
 Do not interpret `navigator.deviceMemory` as measured free RAM. It is a coarse browser estimate. The WebGPU readiness check creates and immediately destroys a device; it does not allocate model weights or run inference.
 
+## Current Android result and model investigation
+
+The Galaxy S25 FE test now passes WebGPU adapter discovery, device creation and FP16 after enabling Chrome's experimental **Unsafe WebGPU** flag. This confirms GPU access in that browser session, not model compatibility or free GPU memory. The flag is for feasibility testing only, not a production recommendation.
+
+The SD-Turbo ONNX browser example is a text-to-image reference, not a verified reference-image editing pipeline. Bonsai Image describes Android image-to-image support, but publishes an approximately 2.5 GB APK rather than a reusable browser model bundle. Do not connect either as if it were a proven drop-in image editor. See [Model feasibility notes](docs/MODEL_FEASIBILITY.md) for the evidence and next gate.
+
 ## Next engineering milestone
 
 Choose one small, legally usable image-editing model and a browser runtime that supports its exact pipeline. Then integrate a minimal model-loading test before enabling generation. Benchmark:
