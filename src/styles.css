@@ -1,0 +1,49 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{font-family:'DM Sans',system-ui,sans-serif;color:#f4f3f7;background:#101116;font-synthesis:none;text-rendering:optimizeLegibility}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% -20%,#29243d 0%,#101116 52%);min-height:100vh}
+button,textarea{font:inherit}
+button{cursor:pointer}
+.shell{max-width:760px;margin:0 auto;padding:22px 20px 42px}
+.topbar{display:flex;align-items:center;gap:11px;border-bottom:1px solid #ffffff12;padding-bottom:18px}
+.brandmark{width:38px;height:38px;border-radius:12px;background:#a78bfa;color:#171320;display:grid;place-items:center}
+.brand{font-size:12px;letter-spacing:1.4px;font-weight:800}
+.subbrand{font-size:11px;color:#9995a6;margin-top:3px}
+.privacy{margin-left:auto;display:flex;align-items:center;gap:5px;color:#b8e6cf;font-size:11px}
+.intro{padding:42px 4px 28px}
+.eyebrow,.fieldLabel{font-size:10px;font-weight:700;letter-spacing:1.5px;color:#aaa4bc}
+h1{font-family:Manrope,sans-serif;font-size:clamp(35px,8vw,55px);line-height:1.08;letter-spacing:-2px;margin:13px 0}
+h1 span{color:#b9a4ff}
+.intro p{color:#aaa7b5;font-size:14px;line-height:1.6;margin:12px 0 0}
+.workspace,.device{background:#191a22;border:1px solid #ffffff16;border-radius:20px;padding:18px;box-shadow:0 18px 50px #0003}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:20px}
+.tab{background:#23242e;color:#bcb9c7;border:1px solid transparent;border-radius:11px;padding:12px 8px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
+.tab.active{background:#302747;border-color:#9b83e8;color:#e3d8ff}
+.uploadArea{margin:0 0 20px}
+.uploadButton{width:100%;min-height:150px;background:#20212b;border:1px dashed #6d6682;border-radius:14px;color:#c7b9f5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+.uploadButton strong{font-size:13px;color:#f0edf8}
+.uploadButton span{font-size:11px;color:#9995a6}
+.previewWrap{position:relative;width:100%;max-height:310px;display:flex;justify-content:center;background:#111;border-radius:13px;overflow:hidden}
+.previewWrap img{max-width:100%;max-height:310px;object-fit:contain}
+.remove{position:absolute;right:9px;top:9px;width:32px;height:32px;border:0;border-radius:50%;background:#111c;color:white;display:grid;place-items:center}
+.changeImage{margin-top:9px;background:transparent;color:#c4b4f7;border:0;font-size:12px;padding:5px}
+.fieldLabel{display:block;margin-bottom:9px}
+textarea{width:100%;resize:vertical;min-height:120px;background:#111219;border:1px solid #363542;border-radius:12px;color:#f4f3f7;padding:14px;font-size:14px;line-height:1.55;outline:none}
+textarea:focus{border-color:#9b83e8}
+textarea::placeholder{color:#777483}
+.promptHint{font-size:11px;color:#858291;margin:8px 1px 17px}
+.generate{width:100%;border:0;border-radius:12px;background:#b9a4ff;color:#171320;font-weight:800;padding:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.generate:disabled{opacity:.6}
+.notice{display:flex;align-items:flex-start;gap:9px;margin-top:14px;background:#392c24;color:#f3c9a7;border:1px solid #73533d;padding:12px;border-radius:10px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.notice svg{flex:none;margin-top:1px}
+.device{margin-top:16px;padding:17px 18px}
+.deviceTitle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;margin-bottom:13px}
+.statusRow{display:flex;justify-content:space-between;gap:15px;padding:9px 0;border-bottom:1px solid #ffffff0d;font-size:12px;color:#b7b4c1}
+.statusRow b{font-weight:600;color:#e7e4ee;text-align:right}
+.statusRow b.good{color:#8ce0b2}.statusRow b.bad{color:#f1ad9c}
+.fineprint{font-size:10px;line-height:1.55;color:#888594;margin:13px 0 0}
+.result{margin-top:22px}
+.result img{display:block;width:100%;border-radius:12px;margin-top:10px}
+.download{display:inline-flex;align-items:center;gap:7px;margin-top:12px;color:#d4c5ff;text-decoration:none;font-size:12px}
+footer{text-align:center;color:#777483;font-size:10px;padding:20px 8px 0;line-height:1.5}
+@media(min-width:650px){.shell{padding-top:30px}.intro{padding-top:56px}.workspace{padding:24px}.device{padding:20px 24px}}
