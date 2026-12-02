@@ -13,6 +13,7 @@ export default function App() {
   const [prompt, setPrompt] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
   const [imageName, setImageName] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [device, setDevice] = useState<DeviceReport | null>(null)
   const [message, setMessage] = useState('')
   const [modelBusy, setModelBusy] = useState(false)
@@ -41,17 +42,23 @@ export default function App() {
       return
     }
     setPreview(URL.createObjectURL(file))
+    setSelectedFile(file)
     setImageName(file.name)
     setMessage('')
   }
 
   function clearImage() {
     setPreview(null)
+    setSelectedFile(null)
     setImageName('')
     if (fileRef.current) fileRef.current.value = ''
   }
 
   async function startModelTest() {
+    if (!selectedFile) {
+      setModelError('Choose a reference photo before running the VAE inference test.')
+      return
+    }
     const controller = new AbortController()
     controllerRef.current = controller
     setModelBusy(true)
@@ -63,7 +70,7 @@ export default function App() {
       const result = await runVaeEncoderLoadTest(progress => {
         setModelPhase(progress.phase)
         setModelProgress(progress)
-      }, controller.signal)
+      }, controller.signal, selectedFile)
       setModelResult(result)
       setModelPhase(null)
     } catch (error) {
@@ -155,14 +162,14 @@ export default function App() {
 
       <section className="device modelTest">
         <div className="deviceTitle"><Download size={17}/> FIRST MODEL LOAD TEST</div>
-        <p className="modelIntro">This downloads only the SD-Turbo VAE encoder (68.5 MB), verifies its SHA-256 checksum, then asks ONNX Runtime Web to load it on WebGPU. It does not generate an image.</p>
+        <p className="modelIntro">This uses the cached SD-Turbo VAE encoder (68.5 MB), prepares your selected photo at 512×512, and runs a real WebGPU inference pass. It does not generate an edited image.</p>
         <div className="statusRow"><span>Model component</span><b>VAE encoder · 512×512 pipeline</b></div>
         <div className="statusRow"><span>Download size</span><b>68.5 MB</b></div>
         <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
 
         {!modelBusy && !modelResult && (
-          <button className="modelButton" onClick={startModelTest} disabled={!device?.deviceCreated}>
-            <Download size={16}/> Download and test 68.5 MB component
+          <button className="modelButton" onClick={startModelTest} disabled={!device?.deviceCreated || !selectedFile}>
+            <Zap size={16}/> Run VAE inference on selected photo
           </button>
         )}
         {modelBusy && (
@@ -173,24 +180,28 @@ export default function App() {
             </div>
             <div className="progressTrack"><div style={{ width: progressPercent + '%' }}/></div>
             {modelPhase === 'download' && <div className="progressMeta">{formatMb(modelProgress?.loaded ?? 0)} / 68.5 MB</div>}
-            {modelPhase === 'load'
-              ? <div className="progressMeta">Keep this tab open. GPU session creation cannot be cancelled once started.</div>
+            {modelPhase === 'load' || modelPhase === 'infer'
+              ? <div className="progressMeta">Keep this tab open. GPU loading and inference cannot be cancelled once started.</div>
               : <button className="cancelButton" onClick={cancelDownload}><Ban size={14}/> Cancel download</button>}
           </div>
         )}
         {modelResult && (
           <div className="modelSuccess">
-            <strong>Model session loaded successfully</strong>
+            <strong>VAE image inference completed</strong>
             <div className="statusRow"><span>Source</span><b>{modelResult.cached ? 'Verified local cache' : 'Downloaded and verified'}</b></div>
-            <div className="statusRow"><span>Load test duration</span><b>{(modelResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>Total test duration</span><b>{(modelResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>Inference duration</span><b>{(modelResult.inferenceMs / 1000).toFixed(2)} seconds</b></div>
             <div className="statusRow"><span>ONNX inputs</span><b>{modelResult.inputNames.join(', ') || 'None reported'}</b></div>
             <div className="statusRow"><span>ONNX outputs</span><b>{modelResult.outputNames.join(', ') || 'None reported'}</b></div>
-            <p className="fineprint">This confirms only that this 68.5 MB component loaded. The remaining SD-Turbo model, image-to-image pipeline and inference are still untested.</p>
-            <button className="modelButton secondary" onClick={startModelTest}>Run load test again from cache</button>
+            <div className="statusRow"><span>Output tensor shape</span><b>{modelResult.outputShape.join(' × ')}</b></div>
+            <div className="statusRow"><span>Output value range</span><b>{modelResult.outputMin.toFixed(4)} to {modelResult.outputMax.toFixed(4)}</b></div>
+            <div className="statusRow"><span>Output mean</span><b>{modelResult.outputMean.toFixed(4)}</b></div>
+            <p className="fineprint">This confirms the VAE encoder executed on your photo and returned finite tensor values. The text encoder, UNet, VAE decoder and complete image-editing pipeline remain untested.</p>
+            <button className="modelButton secondary" onClick={startModelTest}>Run inference again from cache</button>
           </div>
         )}
         {modelError && <div className="notice"><AlertTriangle size={17}/><span>{modelError}</span></div>}
-        <p className="fineprint">The full model is about 2.6 GB. Do not download it yet. This first step is deliberately limited to one small component. Download requires your click; the file is checksum-verified before caching.</p>
+        <p className="fineprint">The full model is about 2.6 GB. This test uses only the already cached 68.5 MB encoder. Your photo is processed locally and is not uploaded.</p>
       </section>
 
       <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
