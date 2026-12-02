@@ -1,10 +1,10 @@
-# Model feasibility notes — Galaxy S25 FE browser test
+# Model feasibility — Galaxy S25 FE browser test
 
-## Device result
+## 1. Device result
 
-The user tested the prototype on a Samsung Galaxy S25 FE (SM-S731B) in Chrome 159.0.8154.33.
+Tested by the user on a Samsung Galaxy S25 FE (SM-S731B), Chrome 159.0.8154.33.
 
-After enabling Chrome's **Unsafe WebGPU** flag, the app reported:
+After enabling Chrome's experimental **Unsafe WebGPU** flag:
 - Secure context: pass
 - WebGPU API: available
 - GPU adapter: found
@@ -13,61 +13,88 @@ After enabling Chrome's **Unsafe WebGPU** flag, the app reported:
 - Logical CPU cores: 10
 - `navigator.deviceMemory`: 8 GB (coarse browser estimate, not free RAM)
 
-This establishes that this Chrome session can create a WebGPU device with FP16 support. It does not establish model compatibility, available GPU memory, successful model loading, or usable inference performance.
+This establishes that this Chrome session can create a WebGPU device with FP16 support. It does not establish available GPU memory, model compatibility, successful model loading or usable inference performance.
 
-**Important:** Unsafe WebGPU is an experimental browser flag. This is a feasibility test only; do not treat it as a production deployment requirement.
+**Unsafe WebGPU is an experimental flag.** This is a feasibility test, not a production configuration.
 
-## Candidate investigation
+## 2. Primary image-to-image candidate: SD-Turbo ONNX
 
-### ONNX Runtime Web
+**Model:** Stability AI SD-Turbo, exported to ONNX for ONNX Runtime WebGPU.
 
-ONNX Runtime Web documents a WebGPU execution provider and a browser import path:
+- Upstream model: https://huggingface.co/stabilityai/sd-turbo
+- Browser ONNX assets: https://huggingface.co/johannes-kaindl/local-image-generator-models
+- Working implementation reference: https://github.com/johannes-kaindl/local-image-generator
+- Runtime: https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html
 
-- Package: `onnxruntime-web`
-- WebGPU entry: `onnxruntime-web/webgpu`
-- Official documentation: https://onnxruntime.ai/docs/get-started/with-javascript/web.html
-- WebGPU execution provider: https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html
+The important discovery is that this ONNX asset set includes a **VAE encoder**, not just the text encoder, UNet and VAE decoder. The reference implementation explicitly accepts a reference image plus prompt, encodes the image into latents, adds noise according to a denoising-strength value, runs only the remaining diffusion steps, and decodes the result. This is the required image-to-image path; it is not a text-to-image demo being relabelled.
 
-The documentation lists WebGPU support for Chrome/Edge on Android, but that general compatibility statement does not certify this particular phone, driver, experimental flag configuration, or a particular diffusion graph.
+### Model files and approximate download size
 
-### SD-Turbo ONNX browser exports
+| Component | Approximate size | Role |
+|---|---:|---|
+| CLIP text encoder | 681 MB | Prompt encoding |
+| UNet | 1.73 GB | Denoising |
+| VAE decoder | 99 MB | Latent-to-image |
+| VAE encoder | 68 MB | Reference-image-to-latent |
+| Tokenizer files | 1.6 MB | Prompt tokenization |
+| **Total** | **about 2.6 GB** | Full pipeline |
 
-Candidate reference: https://huggingface.co/gizza-ai/sd-turbo-web
+The source implementation reports the model as 512×512 and uses the Stability AI Community License for its SD-Turbo weights. Review the exact licence shipped with the selected asset revision before redistribution or commercial use. Stability AI's current licensing page describes free commercial use for qualifying users below USD 1 million annual revenue, with registration and an enterprise licence required above that threshold; legal review is still required for the exact SD-Turbo release and derivative assets.
 
-This is an ONNX conversion of SD-Turbo intended for ONNX Runtime Web and WebGPU. Its model repository is approximately 4.25 GB across its files. This is a substantial download for a mobile browser and needs a file-by-file asset review before attempting to load anything.
+### Critical mobile limitation
 
-The repository is described as a browser SD-Turbo model; do not assume it already exposes a complete reference-image editing pipeline. A working image-to-image implementation must include the correct image conditioning path, preprocessing, tokenizer/text encoder, denoiser, scheduler and VAE decode. A text-to-image demo alone does not meet the product requirement.
+The reference app's README explicitly describes its built-in diffusion engine as desktop-only; its separate mobile mode is Apple's Image Playground. That means the existence of a working SD-Turbo img2img implementation does **not** prove it will run on the Galaxy S25 FE.
 
-### Bonsai Image Android
+At approximately 2.6 GB of weights, plus ONNX Runtime, GPU allocations, activations and image buffers, this is a high-risk memory test on an 8 GB Android phone. `navigator.deviceMemory = 8` is not a free-memory measurement. Do not assume it will load.
 
-Reference: https://huggingface.co/alphastack1/bonsai-image
+The reference implementation's source code is AGPL-3.0. Its model weights have separate Stability AI licensing. We can use it to understand the pipeline and asset contract, but must not copy its source code into this project without deciding to comply with the AGPL obligations. The Local Image Studio implementation should be independently written or separately licensed.
 
-Its model card describes SD-Turbo through ONNX Runtime WebGPU and says the Android package supports attaching a photo for image-to-image. However:
-- The published artifact is an approximately 2.5 GB APK with the model bundled.
-- The APK is not a reusable browser model bundle or a documented drop-in web pipeline.
-- The model card labels the bundled weights under the Stability AI Non-Commercial Research Community License.
+## 3. Other candidates considered
 
-This is evidence that an Android/WebGPU image-to-image experiment exists, not proof that its internal implementation can be reused in this Vite web app.
+### Moebius ONNX — lighter, but a different task
 
-### Microsoft ONNX Runtime example
+- Model: https://huggingface.co/simonw/Moebius-ONNX
+- About 1.24 GB total; 0.22B parameters.
+- Three ONNX graphs: VAE encoder, UNet and VAE decoder.
+- Browser/WebGPU pipeline is documented.
+- Apache-2.0 licence.
 
-Reference: https://github.com/microsoft/onnxruntime-inference-examples/tree/main/js/sd-turbo
+Moebius is an image-inpainting/object-removal model. Its conditioning is a learned embedding table, not a natural-language text encoder. It is a plausible later experiment for mask-based object removal, but it does **not** meet the current requirement of arbitrary prompt-guided image editing.
 
-This is a useful implementation reference for SD-Turbo text-to-image in a browser using ONNX Runtime WebGPU. It is not, by itself, the required reference-image editing implementation.
+### SD-Turbo browser export by gizza-ai
 
-## Decision
+- Model: https://huggingface.co/gizza-ai/sd-turbo-web
+- Approximately 4.25 GB across variants.
+- The published graphs include text encoder, UNet and VAE decoder, but no VAE encoder.
+- Its documented pipeline is text-to-image.
 
-Do not wire a text-to-image-only demo into the reference-image editing button. Do not download multi-gigabyte weights to the phone until the exact image-to-image graph, asset sizes, model licence and runtime path have been verified.
+Do not use this asset set for reference-image editing without exporting and validating the missing encoder and image-to-image path.
 
-## Next implementation gate
+### Qwen Image 2.1 INT4 ONNX
 
-Before adding model weights or a model runtime to this app:
+- Model: https://huggingface.co/linoyts/Qwen-Image-2.1-int4-ONNX
+- Text-to-image assets about 7.4 GB; editing adds a 1.2 GB vision encoder.
+- Its model card targets desktop Chrome/Edge and an approximately 8 GB GPU.
 
-1. Identify a distributable ONNX image-to-image pipeline with documented inputs and outputs.
-2. Verify that the pipeline accepts both a reference image and a text prompt.
-3. Confirm licence terms for the intended use.
-4. Calculate total weight size and peak memory needs, including intermediate tensors.
-5. Build a model-load-only test, then a single 512px inference test.
-6. Measure download/load time, inference time, tab stability, heat and repeat-run behaviour on the S25 FE.
+This is not a realistic first candidate for the phone.
 
-Only after those checks should the UI expose a real Generate action.
+## 4. Decision
+
+**Select SD-Turbo ONNX as the first full img2img integration candidate, but treat Android execution as unproven and high risk.**
+
+It is the only candidate found in this review that has both:
+1. a documented prompt + reference-image diffusion pipeline; and
+2. a browser-oriented ONNX asset set that includes the VAE encoder required for img2img.
+
+This is a selection for a controlled feasibility test, not a claim that the model will fit on the phone or be production-ready.
+
+## 5. Next implementation sequence
+
+1. Pin an exact model asset revision and record each file's size and SHA-256.
+2. Implement an explicit, user-triggered download with total-size warning, per-file progress, cancellation and resumable/cache-aware storage. Never auto-download 2.6 GB on page load.
+3. Load ONNX sessions sequentially, beginning with the smallest component; catch WebGPU/device-lost and allocation failures and provide a cleanup path.
+4. If all sessions load, run one 512×512 reference-image edit with 1–2 denoising steps and a fixed seed.
+5. Record actual download/load/inference time, tab survival, output quality, heat and repeat-run behaviour.
+6. If the browser is killed or allocation fails, stop. Do not silently fall back to cloud inference or upload the photo.
+
+Only after the phone completes a real image-to-image run should the Generate action be enabled.
