@@ -140,10 +140,10 @@ export async function runTextEncoderTest(
     if (!outputNames.length) throw new Error('The text encoder graph exposes no output.')
 
     // CLIP token IDs: start-of-text, end-of-text, then end-token padding to 77 positions.
-    const tokenIds = new Int32Array(77)
-    tokenIds.fill(49407)
-    tokenIds[0] = 49406
-    const inputTensor = new ort.Tensor('int32', tokenIds, [1, 77])
+    const tokenIds = new BigInt64Array(77)
+    tokenIds.fill(49407n)
+    tokenIds[0] = 49406n
+    const inputTensor = new ort.Tensor('int64', tokenIds, [1, 77])
 
     onProgress({ phase: 'infer', loaded: 0, total: 1 })
     const inferenceStarted = performance.now()
