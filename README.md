@@ -46,11 +46,11 @@ Do not interpret `navigator.deviceMemory` as measured free RAM. It is a coarse b
 
 The Galaxy S25 FE test now passes WebGPU adapter discovery, device creation and FP16 after enabling Chrome's experimental **Unsafe WebGPU** flag. This confirms GPU access in that browser session, not model compatibility or free GPU memory. The flag is for feasibility testing only, not a production recommendation.
 
-The SD-Turbo ONNX browser example is a text-to-image reference, not a verified reference-image editing pipeline. Bonsai Image describes Android image-to-image support, but publishes an approximately 2.5 GB APK rather than a reusable browser model bundle. Do not connect either as if it were a proven drop-in image editor. See [Model feasibility notes](docs/MODEL_FEASIBILITY.md) for the evidence and next gate.
+The first viable full image-to-image candidate is now identified: SD-Turbo ONNX with a VAE encoder, prompt encoder, UNet and decoder, and a documented browser implementation that accepts a reference image plus prompt. Its full asset set is about 2.6 GB. The reference implementation itself describes its built-in diffusion engine as desktop-only, so Android execution on the S25 FE remains unproven and memory-risky. See [Model feasibility notes](docs/MODEL_FEASIBILITY.md) for the asset breakdown, licensing and test sequence.
 
 ## Next engineering milestone
 
-Choose one small, legally usable image-editing model and a browser runtime that supports its exact pipeline. Then integrate a minimal model-loading test before enabling generation. Benchmark:
+Run a controlled SD-Turbo ONNX load and img2img test on the S25 FE before deciding whether this model is viable. Do not auto-download the 2.6 GB asset set. Benchmark:
 - model download size and time
 - whether weights load without tab termination
 - one successful edit, end-to-end latency and output quality
