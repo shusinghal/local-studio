@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     allowedHosts: [
-      'male-coral-crystal-evidence.trycloudflare.com'
+      'upgrading-essay-prize-permitted.trycloudflare.com'
     ]
   }
 })
