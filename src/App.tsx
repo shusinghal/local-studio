@@ -107,7 +107,7 @@ export default function App() {
     try {
       const result = await runTextEncoderTest(progress => {
         setTextProgress(progress)
-      }, controller.signal)
+      }, controller.signal, prompt)
       setTextResult(result)
     } catch (error) {
       setTextError(error instanceof Error && error.name === 'AbortError'
@@ -246,14 +246,14 @@ export default function App() {
 
       <section className="device modelTest">
         <div className="deviceTitle"><Cpu size={17}/> SECOND MODEL TEST · TEXT ENCODER</div>
-        <p className="modelIntro">This test downloads and loads the SD-Turbo CLIP text encoder (681.3 MB), then runs one WebGPU pass using a fixed CLIP token sequence. It tests the ONNX graph, not real prompt tokenization.</p>
+        <p className="modelIntro">This test downloads the SD-Turbo CLIP text encoder (681.3 MB) and its small tokenizer files, converts your prompt into CLIP token IDs, then runs one WebGPU inference pass. No image is processed in this test.</p>
         <div className="statusRow"><span>Model component</span><b>CLIP text encoder · FP16 weights</b></div>
         <div className="statusRow"><span>Download size</span><b>681.3 MB</b></div>
         <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
         <p className="fineprint">Memory warning: this is a large model for a mobile browser. Loading may close the tab or fail from memory pressure. Run only when the phone is cool, plugged in and other apps/tabs are closed. Download starts only after you press the button.</p>
 
         {!textBusy && !textResult && (
-          <button className="modelButton" onClick={startTextEncoderTest} disabled={!device?.deviceCreated || modelBusy}>
+          <button className="modelButton" onClick={startTextEncoderTest} disabled={!device?.deviceCreated || modelBusy || !prompt.trim()}>
             <Zap size={16}/> Download and test text encoder · 681 MB
           </button>
         )}
@@ -281,7 +281,7 @@ export default function App() {
             <div className="statusRow"><span>Output tensor shape</span><b>{textResult.outputShape.join(' × ')}</b></div>
             <div className="statusRow"><span>Output value range</span><b>{textResult.outputMin.toFixed(4)} to {textResult.outputMax.toFixed(4)}</b></div>
             <div className="statusRow"><span>Output mean</span><b>{textResult.outputMean.toFixed(4)}</b></div>
-            <p className="fineprint">This confirms the text encoder graph ran with fixed test token IDs. Real prompt tokenization and prompt-specific embeddings are not yet tested.</p>
+            <p className="fineprint">This confirms the prompt was tokenized locally and its token IDs were processed by the text encoder. The resulting embedding has not yet been connected to the image-generation pipeline.</p>
             <button className="modelButton secondary" onClick={startTextEncoderTest} disabled={modelBusy}>Run text encoder again from cache</button>
           </div>
         )}
