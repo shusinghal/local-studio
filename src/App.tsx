@@ -3,7 +3,9 @@ import { ImagePlus, ShieldCheck, AlertTriangle, X, Cpu, Smartphone, Zap, Downloa
 import { inspectDevice } from './ai'
 import type { DeviceReport } from './ai'
 import { runVaeEncoderLoadTest } from './model-test'
-import type { ModelTestProgress, ModelTestResult } from './model-test'\nimport { runTextEncoderTest } from './text-encoder-test'\nimport type { TextEncoderTestProgress, TextEncoderTestResult } from './text-encoder-test'
+import type { ModelTestProgress, ModelTestResult } from './model-test'
+import { runTextEncoderTest } from './text-encoder-test'
+import type { TextEncoderTestProgress, TextEncoderTestResult } from './text-encoder-test'
 
 function formatMb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -21,7 +23,12 @@ export default function App() {
   const [modelProgress, setModelProgress] = useState<ModelTestProgress | null>(null)
   const [modelResult, setModelResult] = useState<ModelTestResult | null>(null)
   const [modelError, setModelError] = useState('')
-  const controllerRef = useRef<AbortController | null>(null)
+  const [textBusy, setTextBusy] = useState(false)
+  const [textProgress, setTextProgress] = useState<TextEncoderTestProgress | null>(null)
+  const [textResult, setTextResult] = useState<TextEncoderTestResult | null>(null)
+  const [textError, setTextError] = useState('')
+  const modelControllerRef = useRef<AbortController | null>(null)
+  const textControllerRef = useRef<AbortController | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -30,10 +37,14 @@ export default function App() {
     })
   }, [])
 
-  useEffect(() => () => {
+  useEffect(() => {
     if (preview) URL.revokeObjectURL(preview)
-    controllerRef.current?.abort()
   }, [preview])
+
+  useEffect(() => () => {
+    modelControllerRef.current?.abort()
+    textControllerRef.current?.abort()
+  }, [])
 
   function chooseFile(file?: File) {
     if (!file) return
@@ -62,7 +73,7 @@ export default function App() {
       return
     }
     const controller = new AbortController()
-    controllerRef.current = controller
+    modelControllerRef.current = controller
     setModelBusy(true)
     setModelPhase('download')
     setModelProgress({ phase: 'download', loaded: 0, total: 68453963 })
@@ -81,13 +92,39 @@ export default function App() {
         : error instanceof Error ? error.message : 'Model load test failed.')
       setModelPhase(null)
     } finally {
-      controllerRef.current = null
+      modelControllerRef.current = null
       setModelBusy(false)
     }
   }
 
+  async function startTextEncoderTest() {
+    const controller = new AbortController()
+    textControllerRef.current = controller
+    setTextBusy(true)
+    setTextProgress({ phase: 'download', loaded: 0, total: 681342985 })
+    setTextResult(null)
+    setTextError('')
+    try {
+      const result = await runTextEncoderTest(progress => {
+        setTextProgress(progress)
+      }, controller.signal)
+      setTextResult(result)
+    } catch (error) {
+      setTextError(error instanceof Error && error.name === 'AbortError'
+        ? 'Download cancelled. Any previously verified cache remains available.'
+        : error instanceof Error ? error.message : 'Text encoder test failed.')
+    } finally {
+      textControllerRef.current = null
+      setTextBusy(false)
+    }
+  }
+
   function cancelDownload() {
-    controllerRef.current?.abort()
+    modelControllerRef.current?.abort()
+  }
+
+  function cancelTextDownload() {
+    textControllerRef.current?.abort()
   }
 
   const progressPercent = modelProgress
@@ -170,7 +207,7 @@ export default function App() {
         <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
 
         {!modelBusy && !modelResult && (
-          <button className="modelButton" onClick={startModelTest} disabled={!device?.deviceCreated || !selectedFile}>
+          <button className="modelButton" onClick={startModelTest} disabled={!device?.deviceCreated || !selectedFile || textBusy}>
             <Zap size={16}/> Run VAE inference on selected photo
           </button>
         )}
@@ -199,7 +236,7 @@ export default function App() {
             <div className="statusRow"><span>Output value range</span><b>{modelResult.outputMin.toFixed(4)} to {modelResult.outputMax.toFixed(4)}</b></div>
             <div className="statusRow"><span>Output mean</span><b>{modelResult.outputMean.toFixed(4)}</b></div>
             <p className="fineprint">This confirms the VAE encoder executed on your photo and returned finite tensor values. The text encoder, UNet, VAE decoder and complete image-editing pipeline remain untested.</p>
-            <button className="modelButton secondary" onClick={startModelTest}>Run inference again from cache</button>
+            <button className="modelButton secondary" onClick={startModelTest} disabled={textBusy}>Run inference again from cache</button>
           </div>
         )}
         {modelError && <div className="notice"><AlertTriangle size={17}/><span>{modelError}</span></div>}
@@ -216,7 +253,7 @@ export default function App() {
         <p className="fineprint">Memory warning: this is a large model for a mobile browser. Loading may close the tab or fail from memory pressure. Run only when the phone is cool, plugged in and other apps/tabs are closed. Download starts only after you press the button.</p>
 
         {!textBusy && !textResult && (
-          <button className="modelButton" onClick={startTextEncoderTest} disabled={!device?.deviceCreated}>
+          <button className="modelButton" onClick={startTextEncoderTest} disabled={!device?.deviceCreated || modelBusy}>
             <Zap size={16}/> Download and test text encoder · 681 MB
           </button>
         )}
@@ -245,12 +282,12 @@ export default function App() {
             <div className="statusRow"><span>Output value range</span><b>{textResult.outputMin.toFixed(4)} to {textResult.outputMax.toFixed(4)}</b></div>
             <div className="statusRow"><span>Output mean</span><b>{textResult.outputMean.toFixed(4)}</b></div>
             <p className="fineprint">This confirms the text encoder graph ran with fixed test token IDs. Real prompt tokenization and prompt-specific embeddings are not yet tested.</p>
-            <button className="modelButton secondary" onClick={startTextEncoderTest}>Run text encoder again from cache</button>
+            <button className="modelButton secondary" onClick={startTextEncoderTest} disabled={modelBusy}>Run text encoder again from cache</button>
           </div>
         )}
         {textError && <div className="notice"><AlertTriangle size={17}/><span>{textError}</span></div>}
       </section>
-\n      <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
+      <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
     </main>
   )
 }
