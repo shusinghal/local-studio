@@ -62,14 +62,14 @@ export class ClipTokenizer {
   private readonly ranks = new Map<string, number>()
   private readonly byteEncoder = makeByteEncoder()
   private readonly cache = new Map<string, string[]>()
-  private readonly pattern = /'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)|\\s+/giu
+  private readonly pattern = /'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/giu
 
   constructor(vocabText: string, mergesText: string) {
     this.vocab = JSON.parse(vocabText) as Record<string, number>
-    const merges = mergesText.split(/\\r?\\n/).slice(1).filter(Boolean)
+    const merges = mergesText.split(/\r?\n/).slice(1).filter(Boolean)
     merges.forEach((line, index) => {
       const parts = line.split(' ')
-      if (parts.length === 2) this.ranks.set(parts[0] + '\\u0000' + parts[1], index)
+      if (parts.length === 2) this.ranks.set(parts[0] + '\u0000' + parts[1], index)
     })
     if (this.vocab['<|startoftext|>'] !== 49406 || this.vocab['<|endoftext|>'] !== 49407) {
       throw new Error('Tokenizer special-token IDs do not match the SD-Turbo text encoder.')
@@ -87,7 +87,7 @@ export class ClipTokenizer {
       let best: [string, string] | null = null
       let bestRank = Number.POSITIVE_INFINITY
       for (const pair of pairs) {
-        const rank = this.ranks.get(pair[0] + '\\u0000' + pair[1])
+        const rank = this.ranks.get(pair[0] + '\u0000' + pair[1])
         if (rank !== undefined && rank < bestRank) {
           best = pair
           bestRank = rank
@@ -112,7 +112,7 @@ export class ClipTokenizer {
   }
 
   encode(text: string): bigint[] {
-    const normalized = text.trim().replace(/\\s+/g, ' ').toLowerCase()
+    const normalized = text.trim().replace(/\s+/g, ' ').toLowerCase()
     const ids: bigint[] = [49406n]
     const pieces = normalized.match(this.pattern) ?? []
     for (const piece of pieces) {
