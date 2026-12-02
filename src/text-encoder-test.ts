@@ -1,4 +1,5 @@
 import * as ort from 'onnxruntime-web/webgpu'
+import { loadClipTokenizer } from './clip-tokenizer'
 
 const MODEL_URL = 'https://huggingface.co/johannes-kaindl/local-image-generator-models/resolve/main/sd-turbo/text_encoder/model.onnx'
 const CACHE_NAME = 'local-image-studio-sd-turbo-test-v1'
@@ -70,12 +71,14 @@ async function downloadModel(
 
 /**
  * Loads the SD-Turbo CLIP text encoder and runs a graph smoke test.
- * Uses a valid fixed BOS/EOS/padding token sequence; real prompt tokenization is a separate test.
+ * Tokenizes the supplied prompt with the SD-Turbo CLIP vocabulary and BPE merges.
  */
 export async function runTextEncoderTest(
   onProgress: (progress: TextEncoderTestProgress) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  prompt: string
 ): Promise<TextEncoderTestResult> {
+  if (!prompt.trim()) throw new Error('Enter a prompt before running the text encoder test.')
   if (!window.isSecureContext || !('gpu' in navigator)) {
     throw new Error('A secure browser context with WebGPU is required.')
   }
@@ -118,6 +121,11 @@ export async function runTextEncoderTest(
   }
   if (signal.aborted) throw new DOMException('Download cancelled.', 'AbortError')
 
+  if (signal.aborted) throw new DOMException('Test cancelled.', 'AbortError')
+  onProgress({ phase: 'verify', loaded: EXPECTED_BYTES, total: EXPECTED_BYTES })
+  const tokenizer = await loadClipTokenizer(signal)
+  const encodedPrompt = tokenizer.encode(prompt)
+  if (signal.aborted) throw new DOMException('Test cancelled.', 'AbortError')
   onProgress({ phase: 'load', loaded: EXPECTED_BYTES, total: EXPECTED_BYTES })
   ort.env.wasm.numThreads = 1
   ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/'
@@ -139,10 +147,8 @@ export async function runTextEncoderTest(
     if (!inputName) throw new Error('The text encoder graph exposes no input.')
     if (!outputNames.length) throw new Error('The text encoder graph exposes no output.')
 
-    // CLIP token IDs: start-of-text, end-of-text, then end-token padding to 77 positions.
-    const tokenIds = new BigInt64Array(77)
-    tokenIds.fill(49407n)
-    tokenIds[0] = 49406n
+    // CLIP BPE token IDs: start token, prompt tokens, end token, then padding to 77 positions.
+    const tokenIds = new BigInt64Array(encodedPrompt)
     const inputTensor = new ort.Tensor('int64', tokenIds, [1, 77])
 
     onProgress({ phase: 'infer', loaded: 0, total: 1 })
