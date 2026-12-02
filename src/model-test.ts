@@ -109,6 +109,9 @@ export async function runVaeEncoderLoadTest(
 
   onProgress({ phase: 'load', loaded: EXPECTED_BYTES, total: EXPECTED_BYTES })
   ort.env.wasm.numThreads = 1
+  // Vite's optimized-dependency URL currently resolves the WASM file to an HTML fallback.
+  // Pin both ORT runtime assets to the exact installed package version instead.
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/'
   const session = await ort.InferenceSession.create(bytes, {
     executionProviders: ['webgpu'],
     graphOptimizationLevel: 'all'
