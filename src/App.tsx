@@ -17,7 +17,7 @@ export default function App() {
   const [device, setDevice] = useState<DeviceReport | null>(null)
   const [message, setMessage] = useState('')
   const [modelBusy, setModelBusy] = useState(false)
-  const [modelPhase, setModelPhase] = useState<'download' | 'verify' | 'load' | null>(null)
+  const [modelPhase, setModelPhase] = useState<'download' | 'verify' | 'load' | 'infer' | null>(null)
   const [modelProgress, setModelProgress] = useState<ModelTestProgress | null>(null)
   const [modelResult, setModelResult] = useState<ModelTestResult | null>(null)
   const [modelError, setModelError] = useState('')
@@ -44,6 +44,8 @@ export default function App() {
     setPreview(URL.createObjectURL(file))
     setSelectedFile(file)
     setImageName(file.name)
+    setModelResult(null)
+    setModelError('')
     setMessage('')
   }
 
@@ -106,7 +108,7 @@ export default function App() {
       <section className="intro">
         <div className="eyebrow">REFERENCE IMAGE EDITING</div>
         <h1>Change the photo.<br/><span>Keep it yours.</span></h1>
-        <p>Select a photo, describe the edit, and test whether a model can load on this device. The first test downloads only a small model component.</p>
+        <p>Select a photo, describe the edit, and test on-device image processing. The first inference test uses one cached model component.</p>
       </section>
 
       <section className="workspace">
@@ -175,8 +177,8 @@ export default function App() {
         {modelBusy && (
           <div className="modelProgress">
             <div className="progressHeading">
-              <span>{modelPhase === 'download' ? 'Downloading model…' : modelPhase === 'verify' ? 'Verifying checksum…' : 'Loading ONNX model on GPU…'}</span>
-              <b>{modelPhase === 'download' ? progressPercent + '%' : modelPhase === 'verify' ? 'Verify' : 'Load'}</b>
+              <span>{modelPhase === 'download' ? 'Downloading model…' : modelPhase === 'verify' ? 'Verifying checksum…' : modelPhase === 'infer' ? 'Running image inference…' : 'Loading ONNX model on GPU…'}</span>
+              <b>{modelPhase === 'download' ? progressPercent + '%' : modelPhase === 'verify' ? 'Verify' : modelPhase === 'infer' ? 'Run' : 'Load'}</b>
             </div>
             <div className="progressTrack"><div style={{ width: progressPercent + '%' }}/></div>
             {modelPhase === 'download' && <div className="progressMeta">{formatMb(modelProgress?.loaded ?? 0)} / 68.5 MB</div>}
