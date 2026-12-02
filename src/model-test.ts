@@ -122,6 +122,8 @@ export async function runVaeEncoderLoadTest(
     executionProviders: ['webgpu'],
     graphOptimizationLevel: 'all'
   })
+  const inputNames = [...session.inputNames]
+  const outputNames = [...session.outputNames]
   let inferenceMs = 0
   let outputShape: number[] = []
   let outputMin = 0
@@ -150,9 +152,9 @@ export async function runVaeEncoderLoadTest(
     const inputTensor = new ort.Tensor('float32', inputData, [1, 3, 512, 512])
     onProgress({ phase: 'infer', loaded: 0, total: 1 })
     const inferenceStarted = performance.now()
-    const outputs = await session.run({ [session.inputNames[0]]: inputTensor })
+    const outputs = await session.run({ [inputNames[0]]: inputTensor })
     inferenceMs = Math.round(performance.now() - inferenceStarted)
-    const output = outputs[session.outputNames[0]]
+    const output = outputs[outputNames[0]]
     if (!output) throw new Error('The VAE encoder returned no output tensor.')
     outputShape = [...output.dims]
     const values = output.data as Float32Array
@@ -180,8 +182,8 @@ export async function runVaeEncoderLoadTest(
     cached,
     bytes: bytes.byteLength,
     elapsedMs: Math.round(performance.now() - started),
-    inputNames: [...session.inputNames],
-    outputNames: [...session.outputNames],
+    inputNames,
+    outputNames,
     inferenceMs,
     outputShape,
     outputMin,
