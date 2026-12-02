@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, ShieldCheck, AlertTriangle, X, Cpu, Smartphone, Zap } from 'lucide-react'
+import { ImagePlus, ShieldCheck, AlertTriangle, X, Cpu, Smartphone, Zap, Download, Ban } from 'lucide-react'
 import { inspectDevice } from './ai'
 import type { DeviceReport } from './ai'
+import { runVaeEncoderLoadTest } from './model-test'
+import type { ModelTestProgress, ModelTestResult } from './model-test'
+
+function formatMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
 
 export default function App() {
   const [prompt, setPrompt] = useState('')
@@ -9,6 +15,12 @@ export default function App() {
   const [imageName, setImageName] = useState('')
   const [device, setDevice] = useState<DeviceReport | null>(null)
   const [message, setMessage] = useState('')
+  const [modelBusy, setModelBusy] = useState(false)
+  const [modelPhase, setModelPhase] = useState<'download' | 'verify' | 'load' | null>(null)
+  const [modelProgress, setModelProgress] = useState<ModelTestProgress | null>(null)
+  const [modelResult, setModelResult] = useState<ModelTestResult | null>(null)
+  const [modelError, setModelError] = useState('')
+  const controllerRef = useRef<AbortController | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -17,24 +29,61 @@ export default function App() {
     })
   }, [])
 
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview)
+    controllerRef.current?.abort()
+  }, [preview])
+
   function chooseFile(file?: File) {
     if (!file) return
     if (!file.type.startsWith('image/')) {
       setMessage('Choose a valid image file.')
       return
     }
-    if (preview) URL.revokeObjectURL(preview)
     setPreview(URL.createObjectURL(file))
     setImageName(file.name)
     setMessage('')
   }
 
   function clearImage() {
-    if (preview) URL.revokeObjectURL(preview)
     setPreview(null)
     setImageName('')
     if (fileRef.current) fileRef.current.value = ''
   }
+
+  async function startModelTest() {
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setModelBusy(true)
+    setModelPhase('download')
+    setModelProgress({ phase: 'download', loaded: 0, total: 68453963 })
+    setModelResult(null)
+    setModelError('')
+    try {
+      const result = await runVaeEncoderLoadTest(progress => {
+        setModelPhase(progress.phase)
+        setModelProgress(progress)
+      }, controller.signal)
+      setModelResult(result)
+      setModelPhase(null)
+    } catch (error) {
+      setModelError(error instanceof Error && error.name === 'AbortError'
+        ? 'Download cancelled. Any previously verified cache remains available.'
+        : error instanceof Error ? error.message : 'Model load test failed.')
+      setModelPhase(null)
+    } finally {
+      controllerRef.current = null
+      setModelBusy(false)
+    }
+  }
+
+  function cancelDownload() {
+    controllerRef.current?.abort()
+  }
+
+  const progressPercent = modelProgress
+    ? Math.min(100, Math.round((modelProgress.loaded / modelProgress.total) * 100))
+    : 0
 
   return (
     <main className="shell">
@@ -50,7 +99,7 @@ export default function App() {
       <section className="intro">
         <div className="eyebrow">REFERENCE IMAGE EDITING</div>
         <h1>Change the photo.<br/><span>Keep it yours.</span></h1>
-        <p>Select a photo, describe the edit, and eventually run the model on this device. This build checks GPU readiness; image generation is not connected yet.</p>
+        <p>Select a photo, describe the edit, and test whether a model can load on this device. The first test downloads only a small model component.</p>
       </section>
 
       <section className="workspace">
@@ -78,19 +127,13 @@ export default function App() {
         </div>
 
         <label className="fieldLabel" htmlFor="prompt">2 · DESCRIBE THE EDIT</label>
-        <textarea
-          id="prompt"
-          value={prompt}
-          onChange={e => setPrompt(e.target.value)}
-          placeholder="Example: Change the background to a quiet beach at sunset. Keep the person, face and pose unchanged."
-          rows={5}
-        />
-        <div className="promptHint">The prompt is collected for the future image-editing test. It is not sent anywhere.</div>
-
-        <button className="generate" disabled={!preview || !prompt.trim()} onClick={() => setMessage('The image-editing model is not connected in this build. The next milestone is to integrate and benchmark a compatible on-device model.')}>
-          <Zap size={17}/> Model not connected yet
+        <textarea id="prompt" value={prompt} onChange={e => setPrompt(e.target.value)}
+          placeholder="Example: Change the background to a quiet beach at sunset. Keep the person, face and pose unchanged." rows={5}/>
+        <div className="promptHint">The prompt stays in this browser. No image or prompt is uploaded.</div>
+        <button className="generate" disabled={!preview || !prompt.trim()}
+          onClick={() => setMessage('Image generation is not connected yet. Complete the model compatibility tests first.')}>
+          <Zap size={17}/> Image generation not connected
         </button>
-
         {message && <div className="notice"><AlertTriangle size={17}/><span>{message}</span></div>}
       </section>
 
@@ -104,12 +147,53 @@ export default function App() {
             <div className="statusRow"><span>GPU device creation</span><b className={device.deviceCreated ? 'good' : 'bad'}>{device.deviceCreated ? 'Passed' : 'Not passed'}</b></div>
             <div className="statusRow"><span>GPU FP16 support</span><b>{device.shaderF16 ? 'Available' : 'Not reported'}</b></div>
             <div className="statusRow"><span>Logical CPU cores</span><b>{device.cores ?? 'Not reported'}</b></div>
-            <div className="statusRow"><span>Browser memory estimate</span><b>{device.memoryGb ? `${device.memoryGb} GB (approx.)` : 'Not reported'}</b></div>
-            <p className="fineprint"><Smartphone size={13}/> These checks confirm browser access to a GPU device, not that a large image model will fit or run reliably. This phone currently needs Chrome's experimental Unsafe WebGPU flag for the test. Do not treat that flag as a production requirement. Model loading and generation still need a separate test.</p>
+            <div className="statusRow"><span>Browser memory estimate</span><b>{device.memoryGb ? device.memoryGb + ' GB (approx.)' : 'Not reported'}</b></div>
+            <p className="fineprint"><Smartphone size={13}/> GPU access does not prove that a large model will fit. This phone currently needs Chrome's experimental Unsafe WebGPU flag for this test; it is not a production recommendation.</p>
           </>
         )}
       </section>
-      <footer>Experimental prototype · Selected photos and prompts remain in this browser. No AI inference is active in this build.</footer>
+
+      <section className="device modelTest">
+        <div className="deviceTitle"><Download size={17}/> FIRST MODEL LOAD TEST</div>
+        <p className="modelIntro">This downloads only the SD-Turbo VAE encoder (68.5 MB), verifies its SHA-256 checksum, then asks ONNX Runtime Web to load it on WebGPU. It does not generate an image.</p>
+        <div className="statusRow"><span>Model component</span><b>VAE encoder · 512×512 pipeline</b></div>
+        <div className="statusRow"><span>Download size</span><b>68.5 MB</b></div>
+        <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
+
+        {!modelBusy && !modelResult && (
+          <button className="modelButton" onClick={startModelTest} disabled={!device?.deviceCreated}>
+            <Download size={16}/> Download and test 68.5 MB component
+          </button>
+        )}
+        {modelBusy && (
+          <div className="modelProgress">
+            <div className="progressHeading">
+              <span>{modelPhase === 'download' ? 'Downloading model…' : modelPhase === 'verify' ? 'Verifying checksum…' : 'Loading ONNX model on GPU…'}</span>
+              <b>{modelPhase === 'download' ? progressPercent + '%' : modelPhase === 'verify' ? 'Verify' : 'Load'}</b>
+            </div>
+            <div className="progressTrack"><div style={{ width: progressPercent + '%' }}/></div>
+            {modelPhase === 'download' && <div className="progressMeta">{formatMb(modelProgress?.loaded ?? 0)} / 68.5 MB</div>}
+            {modelPhase === 'load'
+              ? <div className="progressMeta">Keep this tab open. GPU session creation cannot be cancelled once started.</div>
+              : <button className="cancelButton" onClick={cancelDownload}><Ban size={14}/> Cancel download</button>}
+          </div>
+        )}
+        {modelResult && (
+          <div className="modelSuccess">
+            <strong>Model session loaded successfully</strong>
+            <div className="statusRow"><span>Source</span><b>{modelResult.cached ? 'Verified local cache' : 'Downloaded and verified'}</b></div>
+            <div className="statusRow"><span>Load test duration</span><b>{(modelResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>ONNX inputs</span><b>{modelResult.inputNames.join(', ') || 'None reported'}</b></div>
+            <div className="statusRow"><span>ONNX outputs</span><b>{modelResult.outputNames.join(', ') || 'None reported'}</b></div>
+            <p className="fineprint">This confirms only that this 68.5 MB component loaded. The remaining SD-Turbo model, image-to-image pipeline and inference are still untested.</p>
+            <button className="modelButton secondary" onClick={startModelTest}>Run load test again from cache</button>
+          </div>
+        )}
+        {modelError && <div className="notice"><AlertTriangle size={17}/><span>{modelError}</span></div>}
+        <p className="fineprint">The full model is about 2.6 GB. Do not download it yet. This first step is deliberately limited to one small component. Download requires your click; the file is checksum-verified before caching.</p>
+      </section>
+
+      <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
     </main>
   )
 }
