@@ -7,7 +7,7 @@ const EXPECTED_BYTES = 68453963
 const EXPECTED_SHA256 = '44fd12276c9ad16dd873ae50627ada527e75e7f22abccc923b4c92eaa5e17b8c'
 
 export type ModelTestProgress = {
-  phase: 'download' | 'verify' | 'load'
+  phase: 'download' | 'verify' | 'load' | 'infer'
   loaded: number
   total: number
 }
@@ -17,6 +17,11 @@ export type ModelTestResult = {
   elapsedMs: number
   inputNames: string[]
   outputNames: string[]
+  inferenceMs: number
+  outputShape: number[]
+  outputMin: number
+  outputMax: number
+  outputMean: number
 }
 
 function toHex(buffer: ArrayBuffer): string {
@@ -63,7 +68,8 @@ async function downloadModel(
 /** Downloads and verifies only the 68.45 MB SD-Turbo VAE encoder, then creates a WebGPU session. */
 export async function runVaeEncoderLoadTest(
   onProgress: (progress: ModelTestProgress) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  imageBlob: Blob
 ): Promise<ModelTestResult> {
   if (!window.isSecureContext || !('gpu' in navigator)) {
     throw new Error('A secure browser context with WebGPU is required.')
@@ -116,13 +122,70 @@ export async function runVaeEncoderLoadTest(
     executionProviders: ['webgpu'],
     graphOptimizationLevel: 'all'
   })
-  const result: ModelTestResult = {
+  let inferenceMs = 0
+  let outputShape: number[] = []
+  let outputMin = 0
+  let outputMax = 0
+  let outputMean = 0
+  try {
+    const bitmap = await createImageBitmap(imageBlob)
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 512
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('Could not create a canvas for image preprocessing.')
+    const scale = Math.max(512 / bitmap.width, 512 / bitmap.height)
+    const drawWidth = bitmap.width * scale
+    const drawHeight = bitmap.height * scale
+    context.drawImage(bitmap, (512 - drawWidth) / 2, (512 - drawHeight) / 2, drawWidth, drawHeight)
+    bitmap.close()
+    const pixels = context.getImageData(0, 0, 512, 512).data
+    const planeSize = 512 * 512
+    const inputData = new Float32Array(3 * planeSize)
+    for (let pixel = 0; pixel < planeSize; pixel++) {
+      inputData[pixel] = pixels[pixel * 4] / 127.5 - 1
+      inputData[planeSize + pixel] = pixels[pixel * 4 + 1] / 127.5 - 1
+      inputData[planeSize * 2 + pixel] = pixels[pixel * 4 + 2] / 127.5 - 1
+    }
+    const inputTensor = new ort.Tensor('float32', inputData, [1, 3, 512, 512])
+    onProgress({ phase: 'infer', loaded: 0, total: 1 })
+    const inferenceStarted = performance.now()
+    const outputs = await session.run({ [session.inputNames[0]]: inputTensor })
+    inferenceMs = Math.round(performance.now() - inferenceStarted)
+    const output = outputs[session.outputNames[0]]
+    if (!output) throw new Error('The VAE encoder returned no output tensor.')
+    outputShape = [...output.dims]
+    const values = output.data as Float32Array
+    if (!values.length) throw new Error('The VAE encoder returned an empty output tensor.')
+    outputMin = Number.POSITIVE_INFINITY
+    outputMax = Number.NEGATIVE_INFINITY
+    let sum = 0
+    let finiteCount = 0
+    for (let i = 0; i < values.length; i++) {
+      const value = values[i]
+      if (Number.isFinite(value)) {
+        outputMin = Math.min(outputMin, value)
+        outputMax = Math.max(outputMax, value)
+        sum += value
+        finiteCount++
+      }
+    }
+    if (finiteCount !== values.length) throw new Error('The VAE encoder output contains non-finite values.')
+    outputMean = sum / finiteCount
+    inputTensor.dispose()
+  } finally {
+    await session.release()
+  }
+  return {
     cached,
     bytes: bytes.byteLength,
     elapsedMs: Math.round(performance.now() - started),
     inputNames: [...session.inputNames],
-    outputNames: [...session.outputNames]
+    outputNames: [...session.outputNames],
+    inferenceMs,
+    outputShape,
+    outputMin,
+    outputMax,
+    outputMean
   }
-  await session.release()
-  return result
 }
