@@ -3,7 +3,7 @@ import { ImagePlus, ShieldCheck, AlertTriangle, X, Cpu, Smartphone, Zap, Downloa
 import { inspectDevice } from './ai'
 import type { DeviceReport } from './ai'
 import { runVaeEncoderLoadTest } from './model-test'
-import type { ModelTestProgress, ModelTestResult } from './model-test'
+import type { ModelTestProgress, ModelTestResult } from './model-test'\nimport { runTextEncoderTest } from './text-encoder-test'\nimport type { TextEncoderTestProgress, TextEncoderTestResult } from './text-encoder-test'
 
 function formatMb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -206,7 +206,51 @@ export default function App() {
         <p className="fineprint">The full model is about 2.6 GB. This test uses only the already cached 68.5 MB encoder. Your photo is processed locally and is not uploaded.</p>
       </section>
 
-      <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
+
+      <section className="device modelTest">
+        <div className="deviceTitle"><Cpu size={17}/> SECOND MODEL TEST · TEXT ENCODER</div>
+        <p className="modelIntro">This test downloads and loads the SD-Turbo CLIP text encoder (681.3 MB), then runs one WebGPU pass using a fixed CLIP token sequence. It tests the ONNX graph, not real prompt tokenization.</p>
+        <div className="statusRow"><span>Model component</span><b>CLIP text encoder · FP16 weights</b></div>
+        <div className="statusRow"><span>Download size</span><b>681.3 MB</b></div>
+        <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
+        <p className="fineprint">Memory warning: this is a large model for a mobile browser. Loading may close the tab or fail from memory pressure. Run only when the phone is cool, plugged in and other apps/tabs are closed. Download starts only after you press the button.</p>
+
+        {!textBusy && !textResult && (
+          <button className="modelButton" onClick={startTextEncoderTest} disabled={!device?.deviceCreated}>
+            <Zap size={16}/> Download and test text encoder · 681 MB
+          </button>
+        )}
+        {textBusy && (
+          <div className="modelProgress">
+            <div className="progressHeading">
+              <span>{textProgress?.phase === 'download' ? 'Downloading text encoder…' : textProgress?.phase === 'verify' ? 'Verifying SHA-256…' : textProgress?.phase === 'infer' ? 'Running text encoder inference…' : 'Loading text encoder on GPU…'}</span>
+              <b>{textProgress?.phase === 'download' ? Math.min(100, Math.round(((textProgress?.loaded ?? 0) / 681342985) * 100)) + '%' : textProgress?.phase === 'verify' ? 'Verify' : textProgress?.phase === 'infer' ? 'Run' : 'Load'}</b>
+            </div>
+            <div className="progressTrack"><div style={{ width: Math.min(100, Math.round(((textProgress?.loaded ?? 0) / 681342985) * 100)) + '%' }}/></div>
+            {textProgress?.phase === 'download' && <div className="progressMeta">{formatMb(textProgress.loaded)} / 681.3 MB</div>}
+            {textProgress?.phase === 'load' || textProgress?.phase === 'infer'
+              ? <div className="progressMeta">Keep this tab open. GPU loading and inference cannot be cancelled once started.</div>
+              : <button className="cancelButton" onClick={cancelTextDownload}><Ban size={14}/> Cancel download</button>}
+          </div>
+        )}
+        {textResult && (
+          <div className="modelSuccess">
+            <strong>CLIP text encoder inference completed</strong>
+            <div className="statusRow"><span>Source</span><b>{textResult.cached ? 'Verified local cache' : 'Downloaded and verified'}</b></div>
+            <div className="statusRow"><span>Total test duration</span><b>{(textResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>Inference duration</span><b>{(textResult.inferenceMs / 1000).toFixed(2)} seconds</b></div>
+            <div className="statusRow"><span>ONNX inputs</span><b>{textResult.inputNames.join(', ')}</b></div>
+            <div className="statusRow"><span>ONNX outputs</span><b>{textResult.outputNames.join(', ')}</b></div>
+            <div className="statusRow"><span>Output tensor shape</span><b>{textResult.outputShape.join(' × ')}</b></div>
+            <div className="statusRow"><span>Output value range</span><b>{textResult.outputMin.toFixed(4)} to {textResult.outputMax.toFixed(4)}</b></div>
+            <div className="statusRow"><span>Output mean</span><b>{textResult.outputMean.toFixed(4)}</b></div>
+            <p className="fineprint">This confirms the text encoder graph ran with fixed test token IDs. Real prompt tokenization and prompt-specific embeddings are not yet tested.</p>
+            <button className="modelButton secondary" onClick={startTextEncoderTest}>Run text encoder again from cache</button>
+          </div>
+        )}
+        {textError && <div className="notice"><AlertTriangle size={17}/><span>{textError}</span></div>}
+      </section>
+\n      <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
     </main>
   )
 }
