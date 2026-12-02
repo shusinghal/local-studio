@@ -1,74 +1,62 @@
-# Local Image Studio — Android browser prototype
+# Local Image Studio — Android browser feasibility prototype
 
-This ZIP contains a runnable PWA shell for an Android-first, browser-based image studio.
+This repository is a small browser-based experiment for testing whether reference-image editing can run locally in Android Chrome. It is separate from the Footage app.
 
-## Important: what is and is not implemented
+## Current build
 
 Implemented:
-- React + Vite PWA foundation
-- Mobile-first interface with two workflows: text prompt and reference image
-- Local file selection and preview (the image is not uploaded)
-- Basic browser capability checks for WebGPU, secure context, CPU cores and approximate device memory
-- Service worker app-shell caching for production builds
-- A separated inference interface (`src/ai.ts`) ready for a real model adapter
+- Reference-photo selection and local preview
+- Prompt input for describing an edit
+- No text-to-image workflow
+- Secure-context and WebGPU API detection
+- A real WebGPU adapter request and lightweight device-creation check
+- Reports whether the adapter exposes the `shader-f16` feature
+- No photo or prompt upload
 
 Not implemented:
-- Actual text-to-image or image-to-image inference
-- Model download / model weights
-- Face identity preservation
-- Production-grade model caching or GPU memory management
+- An image-editing model or model weights
+- Prompt-guided image-to-image inference
+- Model download/cache management
+- Output generation, identity preservation or quality controls
 
-The Generate button intentionally reports that inference is not connected. It does not fabricate an AI result. A browser-compatible diffusion model and runtime must be selected, licensed, integrated and tested on physical Android devices before generation can be enabled.
+The action button is deliberately disabled as a generation action. A successful WebGPU device check is not proof that a diffusion model will fit in memory or run well.
 
-## Requirements
+## Run locally
 
-- Windows, macOS or Linux computer
-- Node.js 20.19+ or 22.12+
-- VS Code (optional, but recommended)
-- Android phone with Chrome for device testing
-
-## Run on your computer
-
-1. Extract the ZIP.
-2. Open the extracted folder in VS Code.
-3. Open Terminal in that folder.
-4. Run:
+Requirements: Node.js 20.19+ or 22.12+.
 
 ```bash
 npm install
 npm run dev -- --host 0.0.0.0
 ```
 
-5. On the computer, open the local URL printed by Vite (usually `http://localhost:5173`).
+Open the Vite URL on your computer. For Android testing, use the HTTPS tunnel already configured for this repository. WebGPU generally requires a secure context.
 
-## Test on an Android phone on the same Wi-Fi
+## Test on the Galaxy S25 FE
 
-1. Find your computer's local IPv4 address.
-   - Windows: run `ipconfig` and look for the IPv4 address of your Wi-Fi adapter.
-   - macOS: check System Settings → Wi-Fi → Details → TCP/IP.
-2. On Android Chrome, open `http://YOUR-COMPUTER-IP:5173`.
-3. Allow the computer's firewall to accept the local development connection.
+1. Open the HTTPS tunnel URL in Android Chrome.
+2. Select a normal photo (start with a 512–1024 px image, not a huge 50 MP original).
+3. Enter a short edit prompt. This currently tests the interface only; it does not generate an image.
+4. Read the Android GPU Readiness section. Confirm that Secure browser context, WebGPU API, GPU adapter and GPU device creation all pass.
+5. Send back the four statuses and the exact Chrome version shown by your phone.
 
-Note: `http://` on a LAN may not be treated as a secure context. WebGPU generally requires a secure context. For reliable WebGPU testing, deploy the app to HTTPS hosting or configure a trusted local HTTPS development certificate. `localhost` is treated specially, but a LAN IP usually is not.
+Do not interpret `navigator.deviceMemory` as measured free RAM. It is a coarse browser estimate. The WebGPU readiness check creates and immediately destroys a device; it does not allocate model weights or run inference.
 
-## Build for deployment
+## Next engineering milestone
+
+Choose one small, legally usable image-editing model and a browser runtime that supports its exact pipeline. Then integrate a minimal model-loading test before enabling generation. Benchmark:
+- model download size and time
+- whether weights load without tab termination
+- one successful edit, end-to-end latency and output quality
+- memory pressure, device temperature and battery impact
+- repeatability after the initial download and offline behaviour
+
+Do not assume SD-Turbo or ONNX Runtime Web automatically provides general prompt-guided image-to-image editing. The model architecture, exported graph, scheduler/pipeline, tokenizer/text encoder and image conditioning all need to be supported together. Any model licence must be reviewed before considering use in Footage.
+
+## Build check
 
 ```bash
 npm run build
-npm run preview -- --host 0.0.0.0
 ```
 
-The production files are created in `dist/`. Deploy that folder to an HTTPS static host. The PWA service worker is registered in production builds.
-
-## Where the AI engine goes
-
-`src/ai.ts` contains:
-- `inspectDevice()` — capability checks
-- `GenerationRequest` — common input contract
-- `generateImage()` — adapter entry point
-
-The next engineering milestone is a small feasibility spike: select a model with a compatible browser runtime and licence, export/quantize it if necessary, and benchmark it on at least one 8 GB Snapdragon phone and one 8 GB MediaTek phone. Do not assume 8 GB RAM alone guarantees that a model will fit: GPU memory, browser support, chipset, thermal throttling and available memory all matter.
-
-## Current status
-
-This is a runnable UI and PWA foundation, not yet a functioning AI image generator.
+This validates TypeScript and the Vite production build. It does not validate model inference.
