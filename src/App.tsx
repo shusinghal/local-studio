@@ -105,7 +105,7 @@ export default function App() {
             <div className="statusRow"><span>GPU FP16 support</span><b>{device.shaderF16 ? 'Available' : 'Not reported'}</b></div>
             <div className="statusRow"><span>Logical CPU cores</span><b>{device.cores ?? 'Not reported'}</b></div>
             <div className="statusRow"><span>Browser memory estimate</span><b>{device.memoryGb ? `${device.memoryGb} GB (approx.)` : 'Not reported'}</b></div>
-            <p className="fineprint"><Smartphone size={13}/> These checks confirm browser access to a GPU device, not that a large image model will fit or run reliably. Model loading and generation still need a separate test.</p>
+            <p className="fineprint"><Smartphone size={13}/> These checks confirm browser access to a GPU device, not that a large image model will fit or run reliably. This phone currently needs Chrome's experimental Unsafe WebGPU flag for the test. Do not treat that flag as a production requirement. Model loading and generation still need a separate test.</p>
           </>
         )}
       </section>
