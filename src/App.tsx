@@ -6,6 +6,8 @@ import { runVaeEncoderLoadTest } from './model-test'
 import type { ModelTestProgress, ModelTestResult } from './model-test'
 import { runTextEncoderTest } from './text-encoder-test'
 import type { TextEncoderTestProgress, TextEncoderTestResult } from './text-encoder-test'
+import { runVaeDecoderTest } from './vae-decoder-test'
+import type { VaeDecoderProgress, VaeDecoderResult } from './vae-decoder-test'
 
 function formatMb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -27,6 +29,11 @@ export default function App() {
   const [textProgress, setTextProgress] = useState<TextEncoderTestProgress | null>(null)
   const [textResult, setTextResult] = useState<TextEncoderTestResult | null>(null)
   const [textError, setTextError] = useState('')
+  const [decoderBusy, setDecoderBusy] = useState(false)
+  const [decoderProgress, setDecoderProgress] = useState<VaeDecoderProgress | null>(null)
+  const [decoderResult, setDecoderResult] = useState<VaeDecoderResult | null>(null)
+  const [decoderError, setDecoderError] = useState('')
+  const decoderControllerRef = useRef<AbortController | null>(null)
   const modelControllerRef = useRef<AbortController | null>(null)
   const textControllerRef = useRef<AbortController | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -44,6 +51,7 @@ export default function App() {
   useEffect(() => () => {
     modelControllerRef.current?.abort()
     textControllerRef.current?.abort()
+    decoderControllerRef.current?.abort()
   }, [])
 
   function chooseFile(file?: File) {
@@ -125,6 +133,30 @@ export default function App() {
 
   function cancelTextDownload() {
     textControllerRef.current?.abort()
+  }
+
+  async function startVaeDecoderTest() {
+    const controller = new AbortController()
+    decoderControllerRef.current = controller
+    setDecoderBusy(true)
+    setDecoderProgress({ phase: 'download', loaded: 0, total: 99126105 })
+    setDecoderResult(null)
+    setDecoderError('')
+    try {
+      const result = await runVaeDecoderTest(progress => setDecoderProgress(progress), controller.signal)
+      setDecoderResult(result)
+    } catch (error) {
+      setDecoderError(error instanceof Error && error.name === 'AbortError'
+        ? 'Download cancelled. Any previously verified cache remains available.'
+        : error instanceof Error ? error.message : 'VAE decoder test failed.')
+    } finally {
+      decoderControllerRef.current = null
+      setDecoderBusy(false)
+    }
+  }
+
+  function cancelDecoderDownload() {
+    decoderControllerRef.current?.abort()
   }
 
   const progressPercent = modelProgress
@@ -286,6 +318,50 @@ export default function App() {
           </div>
         )}
         {textError && <div className="notice"><AlertTriangle size={17}/><span>{textError}</span></div>}
+      </section>
+      <section className="device modelTest">
+        <div className="deviceTitle"><Cpu size={17}/> THIRD MODEL TEST · VAE DECODER</div>
+        <p className="modelIntro">This downloads the SD-Turbo VAE decoder (99.1 MB) and runs it on a deterministic synthetic latent tensor. It does not load the UNet or generate an edit from your photo.</p>
+        <div className="statusRow"><span>Model component</span><b>VAE decoder · 512×512 output</b></div>
+        <div className="statusRow"><span>Download size</span><b>99.1 MB</b></div>
+        <div className="statusRow"><span>Input tensor</span><b>1 × 4 × 64 × 64</b></div>
+        <div className="statusRow"><span>Local cache</span><b>Browser Cache API</b></div>
+        <p className="fineprint">This is a separate 99 MB download. Run it only if the phone has enough free storage and memory. The model is downloaded only after you press the button.</p>
+        {!decoderBusy && !decoderResult && (
+          <button className="modelButton" onClick={startVaeDecoderTest} disabled={!device?.deviceCreated || modelBusy || textBusy}>
+            <Zap size={16}/> Download and test VAE decoder · 99 MB
+          </button>
+        )}
+        {decoderBusy && (
+          <div className="modelProgress">
+            <div className="progressHeading">
+              <span>{decoderProgress?.phase === 'download' ? 'Downloading VAE decoder…' : decoderProgress?.phase === 'verify' ? 'Verifying SHA-256…' : decoderProgress?.phase === 'infer' ? 'Running decoder inference…' : 'Loading decoder on GPU…'}</span>
+              <b>{decoderProgress?.phase === 'download' ? Math.min(100, Math.round(((decoderProgress?.loaded ?? 0) / 99126105) * 100)) + '%' : decoderProgress?.phase === 'verify' ? 'Verify' : decoderProgress?.phase === 'infer' ? 'Run' : 'Load'}</b>
+            </div>
+            <div className="progressTrack"><div style={{ width: Math.min(100, Math.round(((decoderProgress?.loaded ?? 0) / 99126105) * 100)) + '%' }}/></div>
+            {decoderProgress?.phase === 'download' && <div className="progressMeta">{formatMb(decoderProgress.loaded)} / 99.1 MB</div>}
+            {decoderProgress?.phase === 'load' || decoderProgress?.phase === 'infer'
+              ? <div className="progressMeta">Keep this tab open. GPU loading and inference cannot be cancelled once started.</div>
+              : <button className="cancelButton" onClick={cancelDecoderDownload}><Ban size={14}/> Cancel download</button>}
+          </div>
+        )}
+        {decoderResult && (
+          <div className="modelSuccess">
+            <strong>VAE decoder inference completed</strong>
+            <img src={decoderResult.previewUrl} alt="Synthetic image produced by the VAE decoder" style={{ display: 'block', width: '100%', maxWidth: 320, borderRadius: 12, margin: '12px auto' }}/>
+            <div className="statusRow"><span>Source</span><b>{decoderResult.cached ? 'Verified local cache' : 'Downloaded and verified'}</b></div>
+            <div className="statusRow"><span>Total test duration</span><b>{(decoderResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>Inference duration</span><b>{(decoderResult.inferenceMs / 1000).toFixed(2)} seconds</b></div>
+            <div className="statusRow"><span>ONNX inputs</span><b>{decoderResult.inputNames.join(', ')}</b></div>
+            <div className="statusRow"><span>ONNX outputs</span><b>{decoderResult.outputNames.join(', ')}</b></div>
+            <div className="statusRow"><span>Output tensor shape</span><b>{decoderResult.outputShape.join(' × ')}</b></div>
+            <div className="statusRow"><span>Output value range</span><b>{decoderResult.outputMin.toFixed(4)} to {decoderResult.outputMax.toFixed(4)}</b></div>
+            <div className="statusRow"><span>Output mean</span><b>{decoderResult.outputMean.toFixed(4)}</b></div>
+            <p className="fineprint">The preview is decoded from synthetic latents, not your selected photo. This validates the decoder graph and its 512×512 output only. The UNet and full image-to-image pipeline remain untested.</p>
+            <button className="modelButton secondary" onClick={startVaeDecoderTest} disabled={modelBusy || textBusy}>Run decoder again from cache</button>
+          </div>
+        )}
+        {decoderError && <div className="notice"><AlertTriangle size={17}/><span>{decoderError}</span></div>}
       </section>
       <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
     </main>
