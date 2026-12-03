@@ -95,8 +95,13 @@ export async function runUnetLoadTest(
     buffer = await response.arrayBuffer()
     if (signal.aborted) throw new DOMException('Download cancelled.', 'AbortError')
     onProgress({ phase: 'verify', loaded: buffer.byteLength, total: EXPECTED_BYTES })
-    await verifyModel(buffer)
     await cacheWrite
+    try {
+      await verifyModel(buffer)
+    } catch (error) {
+      await cache.delete(CACHE_KEY)
+      throw error
+    }
   }
 
   if (signal.aborted) throw new DOMException('Test cancelled.', 'AbortError')
