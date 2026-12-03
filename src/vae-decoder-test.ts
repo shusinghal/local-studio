@@ -5,7 +5,6 @@ const CACHE_NAME = 'local-image-studio-sd-turbo-test-v1'
 const CACHE_KEY = new Request('https://local-image-studio.invalid/assets/sd-turbo-vae-decoder/ddedb9324899b37f')
 const EXPECTED_BYTES = 99126105
 const EXPECTED_SHA256 = 'ddedb9324899b37f6d02f5b3ddeb3c7aa690b5656e1e4f185f6715d2bf93a75f'
-const VAE_SCALING = 0.18215
 
 export type VaeDecoderProgress = {
   phase: 'download' | 'verify' | 'load' | 'infer'
@@ -139,7 +138,7 @@ export async function runVaeDecoderTest(
     for (let i = 0; i < latentData.length; i++) {
       const noise = Math.sin((i + 1) * 12.9898) * 43758.5453
       const unit = (noise - Math.floor(noise)) * 2 - 1
-      latentData[i] = unit * 0.5 * VAE_SCALING
+      latentData[i] = unit * 0.5
     }
     const inputTensor = new ort.Tensor('float32', latentData, [1, 4, 64, 64])
     onProgress({ phase: 'infer', loaded: 0, total: 1 })
