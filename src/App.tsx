@@ -8,6 +8,8 @@ import { runTextEncoderTest } from './text-encoder-test'
 import type { TextEncoderTestProgress, TextEncoderTestResult } from './text-encoder-test'
 import { runVaeDecoderTest } from './vae-decoder-test'
 import type { VaeDecoderProgress, VaeDecoderResult } from './vae-decoder-test'
+import { runUnetLoadTest } from './unet-load-test'
+import type { UnetLoadProgress, UnetLoadResult } from './unet-load-test'
 
 function formatMb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -34,6 +36,11 @@ export default function App() {
   const [decoderResult, setDecoderResult] = useState<VaeDecoderResult | null>(null)
   const [decoderError, setDecoderError] = useState('')
   const decoderControllerRef = useRef<AbortController | null>(null)
+  const [unetBusy, setUnetBusy] = useState(false)
+  const [unetProgress, setUnetProgress] = useState<UnetLoadProgress | null>(null)
+  const [unetResult, setUnetResult] = useState<UnetLoadResult | null>(null)
+  const [unetError, setUnetError] = useState('')
+  const unetControllerRef = useRef<AbortController | null>(null)
   const modelControllerRef = useRef<AbortController | null>(null)
   const textControllerRef = useRef<AbortController | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -52,6 +59,7 @@ export default function App() {
     modelControllerRef.current?.abort()
     textControllerRef.current?.abort()
     decoderControllerRef.current?.abort()
+    unetControllerRef.current?.abort()
   }, [])
 
   function chooseFile(file?: File) {
@@ -157,6 +165,28 @@ export default function App() {
 
   function cancelDecoderDownload() {
     decoderControllerRef.current?.abort()
+  }
+
+  async function startUnetLoadTest() {
+    const controller = new AbortController()
+    unetControllerRef.current = controller
+    setUnetBusy(true)
+    setUnetProgress({ phase: 'storage', loaded: 0, total: 1733131719 })
+    setUnetResult(null)
+    setUnetError('')
+    try {
+      const result = await runUnetLoadTest(progress => setUnetProgress(progress), controller.signal)
+      setUnetResult(result)
+    } catch (error) {
+      setUnetError(error instanceof Error && error.name === 'AbortError' ? 'Download cancelled.' : error instanceof Error ? error.message : 'UNet load test failed.')
+    } finally {
+      unetControllerRef.current = null
+      setUnetBusy(false)
+    }
+  }
+
+  function cancelUnetDownload() {
+    unetControllerRef.current?.abort()
   }
 
   const progressPercent = modelProgress
@@ -362,6 +392,45 @@ export default function App() {
           </div>
         )}
         {decoderError && <div className="notice"><AlertTriangle size={17}/><span>{decoderError}</span></div>}
+      </section>
+      <section className="device modelTest">
+        <div className="deviceTitle"><Cpu size={17}/> FOURTH MODEL TEST · UNET</div>
+        <p className="modelIntro">This is the largest component: SD-Turbo UNet, approximately 1.73 GB. The test checks browser storage, downloads and verifies the model, then attempts to create a WebGPU session and read its graph signatures. It does not run image generation.</p>
+        <div className="statusRow"><span>Model component</span><b>UNet · FP16 weights</b></div>
+        <div className="statusRow"><span>Download size</span><b>1,733.1 MB (1.61 GiB)</b></div>
+        <div className="statusRow"><span>Operation</span><b>WebGPU session load only</b></div>
+        <p className="fineprint">High risk of Chrome tab termination or device memory pressure. Close other apps and tabs, keep the phone cool and plugged in, and ensure substantial free storage. The test is manual; nothing downloads until you press the button. If the tab closes, treat that as a failed memory-feasibility result.</p>
+        {!unetBusy && !unetResult && (
+          <button className="modelButton" onClick={startUnetLoadTest} disabled={!device?.deviceCreated || modelBusy || textBusy || decoderBusy}>
+            <Zap size={16}/> Download and test UNet · 1.73 GB
+          </button>
+        )}
+        {unetBusy && (
+          <div className="modelProgress">
+            <div className="progressHeading">
+              <span>{unetProgress?.phase === 'storage' ? 'Checking browser storage…' : unetProgress?.phase === 'download' ? 'Downloading UNet…' : unetProgress?.phase === 'verify' ? 'Verifying SHA-256…' : 'Creating WebGPU session…'}</span>
+              <b>{unetProgress?.phase === 'download' ? Math.min(100, Math.round(((unetProgress?.loaded ?? 0) / 1733131719) * 100)) + '%' : unetProgress?.phase === 'storage' ? 'Check' : unetProgress?.phase === 'verify' ? 'Verify' : 'Load'}</b>
+            </div>
+            <div className="progressTrack"><div style={{ width: Math.min(100, Math.round(((unetProgress?.loaded ?? 0) / 1733131719) * 100)) + '%' }}/></div>
+            {unetProgress?.phase === 'download' && <div className="progressMeta">{formatMb(unetProgress.loaded)} / 1,733.1 MB</div>}
+            {unetProgress?.phase === 'download' || unetProgress?.phase === 'storage'
+              ? <button className="cancelButton" onClick={cancelUnetDownload}><Ban size={14}/> Cancel</button>
+              : <div className="progressMeta">Keep this tab open. Verification and GPU session creation may take several minutes.</div>}
+          </div>
+        )}
+        {unetResult && (
+          <div className="modelSuccess">
+            <strong>UNet WebGPU session loaded successfully</strong>
+            <div className="statusRow"><span>Source</span><b>{unetResult.cached ? 'Verified local cache' : 'Downloaded and verified'}</b></div>
+            <div className="statusRow"><span>Load test duration</span><b>{(unetResult.elapsedMs / 1000).toFixed(1)} seconds</b></div>
+            <div className="statusRow"><span>ONNX inputs</span><b>{unetResult.inputNames.join(', ')}</b></div>
+            <div className="statusRow"><span>ONNX outputs</span><b>{unetResult.outputNames.join(', ')}</b></div>
+            {unetResult.inputMetadata.map((item, index) => <div className="statusRow" key={'ui' + index}><span>Input signature {index + 1}</span><b>{item}</b></div>)}
+            {unetResult.outputMetadata.map((item, index) => <div className="statusRow" key={'uo' + index}><span>Output signature {index + 1}</span><b>{item}</b></div>)}
+            <p className="fineprint">The model loaded and its graph was inspected. No UNet inference has been run yet. The session was released after inspection.</p>
+          </div>
+        )}
+        {unetError && <div className="notice"><AlertTriangle size={17}/><span>{unetError}</span></div>}
       </section>
       <footer>Experimental prototype · No cloud inference · No photo or prompt upload · Model download only after explicit action</footer>
     </main>
