@@ -87,35 +87,16 @@ export async function runUnetLoadTest(
     if (!response.ok || !response.body) {
       throw new Error('UNet download failed (HTTP ' + response.status + ').')
     }
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let loaded = 0
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) {
-        chunks.push(value)
-        loaded += value.byteLength
-        onProgress({ phase: 'download', loaded, total: EXPECTED_BYTES })
-      }
-    }
+    // Clone the response into Cache API while reading the original into one ArrayBuffer.
+    // Avoid collecting chunks and concatenating them, which would nearly double peak RAM.
+    const cacheWrite = cache.put(CACHE_KEY, response.clone()).catch(error => {
+      console.warn('Could not persist the UNet in browser cache:', error)
+    })
+    buffer = await response.arrayBuffer()
     if (signal.aborted) throw new DOMException('Download cancelled.', 'AbortError')
-    const bytes = new Uint8Array(loaded)
-    let offset = 0
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    buffer = bytes.buffer
-    onProgress({ phase: 'verify', loaded, total: EXPECTED_BYTES })
+    onProgress({ phase: 'verify', loaded: buffer.byteLength, total: EXPECTED_BYTES })
     await verifyModel(buffer)
-    try {
-      await cache.put(CACHE_KEY, new Response(buffer.slice(0), {
-        headers: { 'Content-Type': 'application/octet-stream' }
-      }))
-    } catch (error) {
-      console.warn('Could not persist the verified UNet in browser cache:', error)
-    }
+    await cacheWrite
   }
 
   if (signal.aborted) throw new DOMException('Test cancelled.', 'AbortError')
